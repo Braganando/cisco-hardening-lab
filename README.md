@@ -13,7 +13,7 @@ Laboratório prático de segmentação, roteamento inter-VLAN e endurecimento (*
 | VLAN | Nome | Sub-rede | Gateway (`R1-EDGE`) | Host(s) de Teste | Política de Acesso |
 | :---: | :--- | :--- | :--- | :--- | :--- |
 | **10** | `MGMT` | `10.10.10.0/24` | `10.10.10.1` | `PC-MGMT` (`.21`), `SW-CORE-01` (`.2`) | Gerência irrestrita e acesso exclusivo via SSHv2 |
-| **20** | `CORP` | `10.10.20.0/24` | `10.10.20.1` | `PC-CORP` (`.21`), `SBC-SCANNER` | Internet + HTTP/HTTPS (`80/443`) para `SRV-APP`; bloqueio RFC 1918 |
+| **20** | `CORP` | `10.10.20.0/24` | `10.10.20.1` | `PC-CORP` (`.21`), `SBC2` (`SBC-PT`) | Internet + HTTP/HTTPS (`80/443`) para `SRV-APP`; bloqueio RFC 1918 |
 | **30** | `SRV` | `10.10.30.0/24` | `10.10.30.1` | `SRV-APP` (`.10`) | *Egress filtering* estrito (`53/udp`, `80/tcp`, `443/tcp` externos) |
 | **40** | `CFTV` | `10.10.40.0/24` | `10.10.40.1` | `PC-CFTV` (`.21`) | Isolamento total (sem NAT, apenas resposta à `MGMT` e NTP local) |
 | **50** | `GUEST` | `10.10.50.0/24` | `10.10.50.1` | `PC-GUEST` (`.21`) | Saída exclusiva à Internet; bloqueio total a redes RFC 1918 |
@@ -46,9 +46,11 @@ Laboratório prático de segmentação, roteamento inter-VLAN e endurecimento (*
 
 ### 2. Simulação de Violação de Port Security (`Fa0/2`)
 
-* Substituição física do `PC-CORP` (`0001.9755.694C`) por um host não autorizado (`PC-ROGUE`, MAC `000A.4174.E8C4`).
-* A porta `Fa0/2` entrou imediatamente em **`err-disabled` (`Secure-shutdown`)**, registrando `Security Violation Count: 1` e o MAC invasor em `Last Source Address:Vlan`.
-* Recuperação validada somente após reconexão do host legítimo e ciclo administrativo `shutdown` / `no shutdown`.
+* Substituição física do `PC-CORP` (`0001.9755.694C`) por um host não autorizado (`PC-ROGUE`, MAC `00D0.BC42.6C08`) na porta `Fa0/2` (`VLAN 20`).
+* A porta entrou imediatamente em **`err-disabled` (`Secure-shutdown`)**, registrando `Security Violation Count: 1` e o endereço MAC invasor em `Last Source Address:Vlan`.
+* A recuperação exigiu a reconexão do equipamento legítimo seguida de intervenção administrativa (`shutdown` / `no shutdown`), restabelecendo o estado `Secure-up`.
+
+![Simulação de Violação de Port Security na Fa0/2](docs/evidencias/02-port-security-violation.png)
 
 ### 3. Varredura Automatizada de Portas (`SBC-PT` em Python)
 
@@ -65,7 +67,7 @@ Executado o script [`scripts/sbc_port_scanner.py`](scripts/sbc_port_scanner.py) 
 * `topology/` — Projeto completo do Cisco Packet Tracer (`.pkt`).
 * `configs/` — Arquivos `running-config` exportados de `R1-EDGE`, `SW-CORE-01` e `ISP`.
 * `scripts/` — Scanner TCP em Python desenvolvido para o módulo `tcp` do `SBC-PT`.
-* `docs/evidencias/` — Capturas de tela da topologia, varredura e contadores de auditoria.
+* `docs/evidencias/` — Capturas de tela da topologia, violação de Port Security, varredura e contadores de auditoria.
 
 ## Como Reproduzir
 
