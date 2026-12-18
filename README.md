@@ -54,11 +54,57 @@ Laboratório prático de segmentação, roteamento inter-VLAN e endurecimento (*
 
 ### 3. Varredura Automatizada de Portas (`SBC-PT` em Python)
 
-Executado o script [`scripts/sbc_port_scanner.py`](scripts/sbc_port_scanner.py) a partir da VLAN 20 (`CORP`) contra `SRV-APP` (`21, 22, 23, 80, 443, 3389`) e `R1-EDGE MGMT` (`22, 23, 80`):
+A validação ofensiva a partir da VLAN `20 (CORP)` foi conduzida em duas evoluções de script sobre a API nativa `tcp` (`TCPClient`) do **`SBC-PT`**:
 
-* **`SRV-APP (10.10.30.10)`:** apenas `TCP/80` e `TCP/443` retornaram `[OPEN]`; demais portas `[FILTERED/CLOSED]`.
-* **`R1-EDGE (10.10.10.1)`:** todas as portas retornaram `[FILTERED/CLOSED]`.
-* **Auditoria Blue Team:** na `ACL-CORP-IN`, `deny ip any 10.0.0.0 0.255.255.255` saltou de `52` para **`150 matches`**, comprovando o descarte ativo dos pacotes `SYN` e retransmissões da varredura.
+* **v1.0.0 — [`scripts/sbc_port_scanner.py`](scripts/sbc_port_scanner.py):** scanner TCP direto para validação inicial de portas permitidas e bloqueadas contra `SRV-APP` (`10.10.30.10`) e `R1-EDGE MGMT` (`10.10.10.1`).
+* **v1.1.0 — [`scripts/sbc_port_scanner_new.py`](scripts/sbc_port_scanner_new.py):** adaptação de recursos do projeto [Py_Scanner](https://github.com/Braganando/py-scanner) para o ambiente embarcado do Packet Tracer, incorporando *parser* de faixas customizadas de portas (ex.: `"21-23, 80, 443, 3389"`), tentativa de *Banner Grabbing*, suporte a múltiplas rodadas (`BENCHMARK_RUNS`) e cálculo estatístico em Python puro (mínimo, máximo, média, mediana e desvio padrão).
+
+#### Resultado validado (`sbc_port_scanner_new.py`)
+
+```text
+[Rodada 1] Alvo: SRV-APP (VLAN 30) (10.10.30.10)
+Portas configuradas (6): [21, 22, 23, 80, 443, 3389]
+----------------------------------------------------------------
+  [FILTERED/CLOSED] TCP/21    | timeout (2000ms)
+  [FILTERED/CLOSED] TCP/22    | timeout (2000ms)
+  [FILTERED/CLOSED] TCP/23    | timeout (2000ms)
+  [OPEN]            TCP/80    |  100ms | Banner: Sem banner
+  [OPEN]            TCP/443   |  100ms | Banner: Sem banner
+  [FILTERED/CLOSED] TCP/3389  | timeout (2000ms)
+----------------------------------------------------------------
+Resumo do Alvo:
+  Total testado  : 6 portas
+  Abertas        : 2 (33.3%) -> [80, 443]
+  Filtradas/Fech.: 4 (66.7%)
+  Duracao rodada : 10.80s
+  Latencia OPEN  : min=100ms | max=100ms | media=100.0ms | mediana=100.0ms | dp=0.0ms
+
+[Rodada 1] Alvo: R1-EDGE MGMT (VLAN 10) (10.10.10.1)
+Portas configuradas (4): [21, 22, 23, 80]
+----------------------------------------------------------------
+  [FILTERED/CLOSED] TCP/21    | timeout (2000ms)
+  [FILTERED/CLOSED] TCP/22    | timeout (2000ms)
+  [FILTERED/CLOSED] TCP/23    | timeout (2000ms)
+  [FILTERED/CLOSED] TCP/80    | timeout (2000ms)
+----------------------------------------------------------------
+Resumo do Alvo:
+  Total testado  : 4 portas
+  Abertas        : 0 (0.0%) -> []
+  Filtradas/Fech.: 4 (100.0%)
+  Duracao rodada : 8.40s
+
+RESUMO ESTATISTICO GLOBAL (1 rodada(s))
+  Sondagens totais  : 10
+  Total OPEN        : 2 (20.0%)
+  Total FILTERED    : 8 (80.0%)
+  Tempo por rodada  : min=19.20s | max=19.20s | media=19.20s | mediana=19.20s | dp=0.00s
+  Latencia OPEN     : min=100ms | max=100ms | media=100.0ms | mediana=100.0ms | dp=0.0ms
+```
+
+* **Auditoria Blue Team:** a varredura confirmou exposição restrita a `TCP/80` e `TCP/443` no `SRV-APP` (`33,3%` das portas testadas) e `100%` de bloqueio sobre a interface de gerência do `R1-EDGE`, em total aderência aos contadores da `ACL-CORP-IN` (`deny ip any 10.0.0.0/8`).
+* **Notas técnicas de limitação do simulador (`SBC-PT` / `Server-PT`):**
+  * **Banner Grabbing em Camada 7:** o servidor HTTP simulado do `Server-PT` processa apenas PDUs HTTP internos do Packet Tracer, ignorando requisições textuais enviadas via `TCPClient.send()`, o que explica o retorno `Sem banner` em `TCP/80` (já em `TCP/443`, a ausência de texto claro é esperada por depender de *handshake* TLS).
+  * **Granularidade de latência:** como o RTT interno do simulador é inferior a 1 ms e a leitura ocorre em ciclos de *polling* (`STEP_MS = 100 ms`), todas as conexões aceitas fecham no primeiro ciclo (`100 ms`, `dp = 0.0 ms`), diferentemente de benchmarks com *sockets* reais em ambientes virtualizados.
 
 ![Resultado do Scanner Python no SBC-PT](docs/evidencias/03-sbc-port-scan.png)
 
@@ -66,7 +112,9 @@ Executado o script [`scripts/sbc_port_scanner.py`](scripts/sbc_port_scanner.py) 
 
 * `topology/` — Projeto completo do Cisco Packet Tracer (`.pkt`).
 * `configs/` — Arquivos `running-config` exportados de `R1-EDGE`, `SW-CORE-01` e `ISP`.
-* `scripts/` — Scanner TCP em Python desenvolvido para o módulo `tcp` do `SBC-PT`.
+* `scripts/`
+  * `sbc_port_scanner.py` — Scanner TCP inicial em Python para a API nativa do `SBC-PT` (`v1.0.0`).
+  * `sbc_port_scanner_new.py` — Versão expandida inspirada no `Py_Scanner`, com *parser* de faixas de portas, tentativa de *Banner Grabbing*, suporte a múltiplas rodadas e resumo estatístico (`v1.1.0`).
 * `docs/evidencias/` — Capturas de tela da topologia, violação de Port Security, varredura e contadores de auditoria.
 
 ## Como Reproduzir
